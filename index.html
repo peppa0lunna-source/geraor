@@ -5,8 +5,11 @@
     <!-- Trava o zoom para comportar-se como aplicativo nativo no APK -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Gerador de Orçamentos e Recibos</title>
-    <!-- Biblioteca leve para gerar PDF diretamente no dispositivo -->
-    <script src="https://cloudflare.com"></script>
+    <!-- Biblioteca para gerar PDF diretamente no navegador (html2pdf.js 0.10.1) -->
+    <!-- Hospedagem local opcional: suba vendor/html2pdf.bundle.min.js e troque a linha abaixo por:
+         <script src="vendor/html2pdf.bundle.min.js"></script> -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script>window.html2pdf || document.write('<script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js"><\/script>')</script>
     <style>
         :root {
             --primary: #1e3a8a;
