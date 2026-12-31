@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <!-- Trava o zoom para comportar-se como aplicativo nativo no APK -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Gerador de Orçamentos e Recibos</title>
+    <!-- Biblioteca leve para gerar PDF diretamente no dispositivo -->
+    <script src="https://cloudflare.com"></script>
+    <style>
+        :root {
+            --primary: #1e3a8a;
+            --primary-light: #2563eb;
+            --bg: #f1f5f9;
+            --card: #ffffff;
+            --text: #0f172a;
+            --muted: #64748b;
+            --border: #cbd5e1;
+            --ml-yellow: #ffe600;
+            --ml-blue: #2d3277;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            /* Espaço extra no final para o carrossel fixo não cobrir os botões */
+            padding-bottom: 105px; 
+        }
+
+        header {
+            background-color: var(--primary);
+            color: white;
+            padding: 16px;
+            text-align: center;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+        }
+
+        header h1 {
+            font-size: 1.15rem;
+            font-weight: 700;
+        }
+
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 14px;
+        }
+
+        .card {
+            background: var(--card);
+            border-radius: 10px;
+            padding: 16px;
+            margin-bottom: 14px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+        }
+
+        .card-title {
+            font-size: 0.9rem;
+            font-weight: 700;
+            color: var(--primary);
+            text-transform: uppercase;
+            margin-bottom: 12px;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 6px;
+        }
+
+        .doc-type-selector {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .type-btn {
+            padding: 10px;
+            border: 2px solid var(--border);
+            background: #fff;
+            border-radius: 8px;
+            font-weight: 600;
+            color: var(--muted);
+            cursor: pointer;
+            text-align: center;
+            transition: 0.2s;
+        }
+
+        .type-btn.active {
+            border-color: var(--primary-light);
+            background: #eff6ff;
+            color: var(--primary);
+        }
+
+        .form-group {
+            margin-bottom: 12px;
+        }
+
+        label {
+            display: block;
+            font-size: 0.82rem;
+            font-weight: 600;
+            margin-bottom: 4px;
+            color: #334155;
+        }
+
+        input, textarea {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 0.95rem;
+            background: #f8fafc;
+        }
+
+        input:focus, textarea:focus {
+            outline: none;
+            border-color: var(--primary-light);
+            background: #fff;
+        }
+
+        .row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        /* Lista de Itens */
+        .item-row {
+            display: grid;
+            grid-template-columns: 1fr 65px 95px 34px;
+            gap: 6px;
+            margin-bottom: 8px;
+            align-items: center;
+        }
+
+        .item-row input {
+            padding: 8px 6px;
+            font-size: 0.88rem;
+        }
+
+        .btn-remove {
+            background: #fee2e2;
+            color: #dc2626;
+            border: none;
+            border-radius: 6px;
+            height: 36px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .btn-add {
+            width: 100%;
+            padding: 10px;
+            background: #e2e8f0;
+            color: #1e293b;
+            border: none;
+            border-radius: 6px;
+            font-weight: 600;
+            font-size: 0.9rem;
+            cursor: pointer;
+            margin-top: 4px;
+        }
+
+        .total-box {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #f8fafc;
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            margin-top: 12px;
+        }
+
+        .total-box span {
+            font-weight: 600;
+            color: var(--muted);
+        }
+
+        .total-box strong {
+            font-size: 1.25rem;
+            color: var(--primary);
+        }
+
+        .btn-generate {
+            width: 100%;
+            padding: 15px;
+            background: #16a34a;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 1rem;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(22, 163, 74, 0.25);
+            margin-bottom: 10px;
+        }
+
+        .btn-generate:active {
+            transform: scale(0.99);
+        }
+
+        /* =========================================================
+           CARROSSEL FIXO MERCADO LIVRE (OTIMIZADO PARA WEBVIEW/APK)
+           ========================================================= */
+        .ml-carousel-dock {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 82px;
+            background: #ffffff;
+            border-top: 2px solid var(--ml-yellow);
+            box-shadow: 0 -3px 12px rgba(0,0,0,0.12);
+            z-index: 999;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .ml-tag-header {
+            font-size: 0.65rem;
+            font-weight: 700;
+            color: var(--ml-blue);
+            background: var(--ml-yellow);
+            padding: 1px 8px;
+            display: inline-block;
+            border-bottom-right-radius: 6px;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 2;
+        }
+
+        .ml-track {
+            display: flex;
+            overflow-x: auto;
+            scroll-snap-type: x mandatory;
+            scroll-behavior: smooth;
+            scrollbar-width: none; /* Firefox */
+            width: 100%;
+            height: 100%;
+        }
+
+        .ml-track::-webkit-scrollbar {
+            display: none; /* Chrome/WebView */
+        }
+
+        .ml-slide {
+            flex: 0 0 100%;
+            width: 100%;
+            scroll-snap-align: start;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 14px 14px 6px 14px;
+            text-decoration: none;
+            color: var(--text);
+            gap: 10px;
+        }
+
+        .ml-icon-box {
+            width: 46px;
+            height: 46px;
+            border-radius: 8px;
+            background: #fff9db;
+            border: 1px solid #fde047;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.4rem;
+            flex-shrink: 0;
+        }
+
+        .ml-info {
+            flex: 1;
+            min-width: 0; /* Evita quebra de layout flex no Android */
+        }
+
+        .ml-title {
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: #1e293b;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .ml-sub {
+            font-size: 0.74rem;
+            color: #16a34a;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .ml-cta {
+            background: var(--ml-blue);
+            color: #ffffff;
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 7px 12px;
+            border-radius: 6px;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        /* =========================================================
+           ÁREA OCULTA PARA RENDERIZAÇÃO DO DOCUMENTO PDF (A4)
+           ========================================================= */
+        #pdf-wrapper {
+            position: fixed;
+            left: -9999px;
+            top: 0;
+        }
+
+        #pdf-document {
+            width: 210mm;
+            min-height: 290mm;
+            padding: 20mm;
+            background: #ffffff;
+            color: #000000;
+            font-family: Arial, sans-serif;
+        }
+
+        .pdf-header {
+            display: flex;
+            justify-content: space-between;
+            border-bottom: 2px solid #1e3a8a;
+            padding-bottom: 12px;
+            margin-bottom: 20px;
+        }
+
+        .pdf-title {
+            font-size: 24px;
+            font-weight: bold;
+            color: #1e3a8a;
+            text-transform: uppercase;
+        }
+
+        .pdf-meta {
+            text-align: right;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        .pdf-box {
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            padding: 12px;
+            margin-bottom: 18px;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        .pdf-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+
+        .pdf-table th {
+            background: #1e3a8a;
+            color: white;
+            text-align: left;
+            padding: 10px;
+        }
+
+        .pdf-table td {
+            border-bottom: 1px solid #e2e8f0;
+            padding: 10px;
+        }
+
+        .pdf-total {
+            text-align: right;
+            font-size: 20px;
+            font-weight: bold;
+            color: #1e3a8a;
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 2px solid #1e3a8a;
+        }
+
+        .pdf-footer {
+            margin-top: 50px;
+            text-align: center;
+            font-size: 13px;
+        }
+
+        .signature-line {
+            width: 260px;
+            border-top: 1px solid #000;
+            margin: 40px auto 6px auto;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Gerador de Orçamentos e Recibos</h1>
+    </header>
+
+    <div class="container">
+        <!-- Tipo de Documento -->
+        <div class="card">
+            <div class="card-title">1. Tipo de Documento</div>
+            <div class="doc-type-selector">
+                <button type="button" class="type-btn active" id="btn-orcamento" onclick="setDocType('ORÇAMENTO')">Orçamento</button>
+                <button type="button" class="type-btn" id="btn-recibo" onclick="setDocType('RECIBO')">Recibo</button>
+            </div>
+        </div>
+
+        <!-- Dados do Emissor -->
+        <div class="card">
+            <div class="card-title">2. Seus Dados (Prestador / Loja)</div>
+            <div class="form-group">
+                <label>Seu Nome ou Nome da Empresa</label>
+                <input type="text" id="emissor-nome" placeholder="Ex: Silva Serviços Elétricos" oninput="salvarDadosLocal()">
+            </div>
+            <div class="row">
+                <div class="form-group">
+                    <label>CPF / CNPJ</label>
+                    <input type="text" id="emissor-doc" placeholder="00.000.000/0001-00" oninput="salvarDadosLocal()">
+                </div>
+                <div class="form-group">
+                    <label>Telefone / WhatsApp</label>
+                    <input type="text" id="emissor-tel" placeholder="(11) 99999-9999" oninput="salvarDadosLocal()">
+                </div>
+            </div>
+        </div>
+
+        <!-- Dados do Cliente -->
+        <div class="card">
+            <div class="card-title">3. Dados do Cliente</div>
+            <div class="form-group">
+                <label>Nome do Cliente</label>
+                <input type="text" id="cliente-nome" placeholder="Nome completo do cliente">
+            </div>
+            <div class="row">
+                <div class="form-group">
+                    <label>Telefone / CPF (Opcional)</label>
+                    <input type="text" id="cliente-doc" placeholder="(11) 98888-8888">
+                </div>
+                <div class="form-group">
+                    <label>Data do Documento</label>
+                    <input type="date" id="doc-data">
+                </div>
+            </div>
+        </div>
+
+        <!-- Itens e Valores -->
+        <div class="card">
+            <div class="card-title">4. Serviços ou Produtos</div>
+            <div id="items-container">
+                <div class="item-row">
+                    <input type="text" class="item-desc" placeholder="Descrição do item">
+                    <input type="number" class="item-qtd" value="1" min="1" oninput="calcularTotal()">
+                    <input type="number" class="item-val" placeholder="R$ 0,00" step="0.01" oninput="calcularTotal()">
+                    <button type="button" class="btn-remove" onclick="removerItem(this)">X</button>
+                </div>
+            </div>
+            <button type="button" class="btn-add" onclick="adicionarItem()">+ Adicionar Item</button>
+
+            <div class="total-box">
+                <span>TOTAL GERAL:</span>
+                <strong id="display-total">R$ 0,00</strong>
+            </div>
+        </div>
+
+        <!-- Observações -->
+        <div class="card">
+            <div class="card-title">5. Observações / Forma de Pagamento</div>
+            <div class="form-group" style="margin-bottom:0;">
+                <textarea id="doc-obs" rows="2" placeholder="Ex: Validade de 10 dias. Pagamento via Pix ou Cartão."></textarea>
+            </div>
+        </div>
+
+        <button type="button" class="btn-generate" onclick="gerarPDF()">GERAR DOCUMENTO EM PDF</button>
+    </div>
+
+        <!-- =========================================================
+         CARROSSEL FIXO DE OFERTAS DO MERCADO LIVRE (FRASES DE EFEITO)
+         Substitua os links "https://mercadolivre.com.br" pelos seus links
+         ========================================================= -->
+    <div class="ml-carousel-dock">
+        <span class="ml-tag-header">Ofertas Mercado Livre</span>
+        <div class="ml-track" id="ml-carousel">
+            
+            <!-- Banner 1: Foco em Desconto e Urgência -->
+            <a href="https://meli.la/1QbcpBe" target="_blank" class="ml-slide">
+                <div class="ml-icon-box">🔥</div>
+                <div class="ml-info">
+                    <div class="ml-title">Ofertas Relâmpago com até 60% OFF!</div>
+                    <div class="ml-sub">Só hoje • Frete Grátis e entrega rápida</div>
+                </div>
+                <div class="ml-cta">Aproveitar</div>
+            </a>
+
+            <!-- Banner 2: Foco em Economia para o Trabalho -->
+            <a href="https://meli.la/1KhZqqi" target="_blank" class="ml-slide">
+                <div class="ml-icon-box">⚡</div>
+                <div class="ml-info">
+                    <div class="ml-title">Equipe seu negócio pagando muito menos!</div>
+                    <div class="ml-sub">Descontos exclusivos + Parcelamento sem juros</div>
+                </div>
+                <div class="ml-cta">Ver Agora</div>
+            </a>
+
+            <!-- Banner 3: Foco em Seleção Mais Vendida -->
+            <a href="https://meli.la/1wLJio9" target="_blank" class="ml-slide">
+                <div class="ml-icon-box">🏆</div>
+                <div class="ml-info">
+                    <div class="ml-title">Os Campeões de Venda com Preço Baixo!</div>
+                    <div class="ml-sub">Compre com segurança e receba amanhã</div>
+                </div>
+                <div class="ml-cta">Conferir</div>
+            </a>
+
+            <!-- Banner 4: Foco em Cupons e Oportunidade -->
+            <a href="https://meli.la/1X6P466" target="_blank" class="ml-slide">
+                <div class="ml-icon-box">🏷️</div>
+                <div class="ml-info">
+                    <div class="ml-title">Achados Imperdíveis que Todo Mundo Quer!</div>
+                    <div class="ml-sub">Estoque limitado • Garanta o seu desconto</div>
+                </div>
+                <div class="ml-cta">Eu Quero</div>
+            </a>
+
+        </div>
+    </div>
+    <!-- Template Oculto para PDF -->
+    <div id="pdf-wrapper">
+        <div id="pdf-document">
+            <div class="pdf-header">
+                <div>
+                    <div class="pdf-title" id="pdf-tipo">ORÇAMENTO</div>
+                    <div style="font-size: 13px; color: #475569; margin-top: 4px;" id="pdf-num">Documento #001</div>
+                </div>
+                <div class="pdf-meta">
+                    <strong id="pdf-emissor-nome">Nome da Empresa</strong><br>
+                    <span id="pdf-emissor-doc"></span><br>
+                    <span id="pdf-emissor-tel"></span><br>
+                    Data: <span id="pdf-data"></span>
+                </div>
+            </div>
+
+            <div class="pdf-box">
+                <strong>CLIENTE:</strong> <span id="pdf-cliente-nome"></span><br>
+                <strong>CONTATO / DOC:</strong> <span id="pdf-cliente-doc"></span>
+            </div>
+
+            <table class="pdf-table">
+                <thead>
+                    <tr>
+                        <th>Descrição</th>
+                        <th style="width: 70px; text-align: center;">Qtd</th>
+                        <th style="width: 110px; text-align: right;">Unitário</th>
+                        <th style="width: 110px; text-align: right;">Subtotal</th>
+                    </tr>
+                </thead>
+                <tbody id="pdf-itens-body"></tbody>
+            </table>
+
+            <div class="pdf-total">
+                TOTAL: <span id="pdf-total-valor">R$ 0,00</span>
+            </div>
+
+            <div class="pdf-box" style="margin-top: 20px;" id="pdf-obs-box">
+                <strong>OBSERVAÇÕES:</strong><br>
+                <span id="pdf-obs-texto"></span>
+            </div>
+
+            <div class="pdf-footer">
+                <div class="signature-line"></div>
+                <span id="pdf-assinatura-nome">Assinatura do Responsável</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let tipoAtual = 'ORÇAMENTO';
+
+        // Inicializa data atual e carrega dados salvos do emissor
+        window.onload = function() {
+            const hoje = new Date().toISOString().split('T')[0];
+            document.getElementById('doc-data').value = hoje;
+
+            if(localStorage.getItem('emissor_nome')) {
+                document.getElementById('emissor-nome').value = localStorage.getItem('emissor_nome');
+                document.getElementById('emissor-doc').value = localStorage.getItem('emissor_doc');
+                document.getElementById('emissor-tel').value = localStorage.getItem('emissor_tel');
+            }
+
+            iniciarCarrossel();
+        };
+
+        // Salva dados do prestador automaticamente no navegador/APK
+        function salvarDadosLocal() {
+            localStorage.setItem('emissor_nome', document.getElementById('emissor-nome').value);
+            localStorage.setItem('emissor_doc', document.getElementById('emissor-doc').value);
+            localStorage.setItem('emissor_tel', document.getElementById('emissor-tel').value);
+        }
+
+        function setDocType(tipo) {
+            tipoAtual = tipo;
+            document.getElementById('btn-orcamento').classList.toggle('active', tipo === 'ORÇAMENTO');
+            document.getElementById('btn-recibo').classList.toggle('active', tipo === 'RECIBO');
+        }
+
+        function adicionarItem() {
+            const container = document.getElementById('items-container');
+            const div = document.createElement('div');
+            div.className = 'item-row';
+            div.innerHTML = `
+                <input type="text" class="item-desc" placeholder="Descrição do item">
+                <input type="number" class="item-qtd" value="1" min="1" oninput="calcularTotal()">
+                <input type="number" class="item-val" placeholder="R$ 0,00" step="0.01" oninput="calcularTotal()">
+                <button type="button" class="btn-remove" onclick="removerItem(this)">X</button>
+            `;
+            container.appendChild(div);
+        }
+
+        function removerItem(btn) {
+            const rows = document.querySelectorAll('.item-row');
+            if (rows.length > 1) {
+                btn.parentElement.remove();
+                calcularTotal();
+            }
+        }
+
+        function formatarMoeda(valor) {
+            return valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        }
+
+        function calcularTotal() {
+            let total = 0;
+            const rows = document.querySelectorAll('.item-row');
+            rows.forEach(row => {
+                const qtd = parseFloat(row.querySelector('.item-qtd').value) || 0;
+                const val = parseFloat(row.querySelector('.item-val').value) || 0;
+                total += qtd * val;
+            });
+            document.getElementById('display-total').innerText = formatarMoeda(total);
+            return total;
+        }
+
+        // Rotação automática suave do carrossel do Mercado Livre
+        function iniciarCarrossel() {
+            const track = document.getElementById('ml-carousel');
+            let index = 0;
+            const totalSlides = track.children.length;
+
+            setInterval(() => {
+                index = (index + 1) % totalSlides;
+                track.scrollTo({
+                    left: track.clientWidth * index,
+                    behavior: 'smooth'
+                });
+            }, 4500);
+        }
+
+        function gerarPDF() {
+            const emissorNome = document.getElementById('emissor-nome').value || 'Prestador de Serviços';
+            const clienteNome = document.getElementById('cliente-nome').value || 'Cliente não informado';
+            const dataRaw = document.getElementById('doc-data').value;
+            const dataFormatada = dataRaw ? dataRaw.split('-').reverse().join('/') : '';
+
+            // Preenche cabeçalho e dados do PDF
+            document.getElementById('pdf-tipo').innerText = tipoAtual;
+            document.getElementById('pdf-num').innerText = 'Nº ' + Math.floor(1000 + Math.random() * 9000);
+            document.getElementById('pdf-emissor-nome').innerText = emissorNome;
+            document.getElementById('pdf-emissor-doc').innerText = document.getElementById('emissor-doc').value;
+            document.getElementById('pdf-emissor-tel').innerText = document.getElementById('emissor-tel').value;
+            document.getElementById('pdf-data').innerText = dataFormatada;
+
+            document.getElementById('pdf-cliente-nome').innerText = clienteNome;
+            document.getElementById('pdf-cliente-doc').innerText = document.getElementById('cliente-doc').value || 'Não informado';
+            document.getElementById('pdf-assinatura-nome').innerText = emissorNome;
+
+            // Preenche itens na tabela
+            const tbody = document.getElementById('pdf-itens-body');
+            tbody.innerHTML = '';
+            const rows = document.querySelectorAll('.item-row');
+            let totalGeral = 0;
+
+            rows.forEach(row => {
+                const desc = row.querySelector('.item-desc').value || 'Serviço / Produto';
+                const qtd = parseFloat(row.querySelector('.item-qtd').value) || 1;
+                const val = parseFloat(row.querySelector('.item-val').value) || 0;
+                const sub = qtd * val;
+                totalGeral += sub;
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${desc}</td>
+                    <td style="text-align: center;">${qtd}</td>
+                    <td style="text-align: right;">${formatarMoeda(val)}</td>
+                    <td style="text-align: right;">${formatarMoeda(sub)}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            document.getElementById('pdf-total-valor').innerText = formatarMoeda(totalGeral);
+
+            const obs = document.getElementById('doc-obs').value;
+            const obsBox = document.getElementById('pdf-obs-box');
+            if (obs.trim() !== '') {
+                obsBox.style.display = 'block';
+                document.getElementById('pdf-obs-texto').innerText = obs;
+            } else {
+                obsBox.style.display = 'none';
+            }
+
+            // Gera e baixa o arquivo PDF
+            const elemento = document.getElementById('pdf-document');
+            const nomeArquivo = `${tipoAtual.toLowerCase()}_${clienteNome.replace(/\s+/g, '_')}.pdf`;
+
+            const opt = {
+                margin: 0,
+                filename: nomeArquivo,
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: { scale: 2 },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            };
+
+            html2pdf().set(opt).from(elemento).save();
+        }
+    </script>
+</body>
+</html>
